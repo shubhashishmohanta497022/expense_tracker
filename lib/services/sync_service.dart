@@ -73,8 +73,6 @@ class SyncService {
 
   Future<void> _advertiseService() async {
     await _mdnsClient.start();
-    final String hostName = (await getLocalIp()) ?? Platform.localHostname;
-
     // The service needs to be advertised by responding to queries for it.
     _mdnsClient.lookup<PtrResourceRecord>(ResourceRecordQuery.serverPointer(_serviceName)).listen((PtrResourceRecord ptr) {
       // This device is being discovered. Respond with our details.
