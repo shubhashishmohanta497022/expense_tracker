@@ -1,66 +1,73 @@
-import 'dart:async';
-import 'package:telephony/telephony.dart';
-import 'package:expense_tracker/models/expense.dart';
 import 'package:expense_tracker/services/db_service.dart';
+import 'package:expense_tracker/models/expense.dart';
+import 'package:telephony/telephony.dart';
 import 'package:uuid/uuid.dart';
 
 class SmsService {
-  final Telephony _telephony = Telephony.instance;
-  // The telephony package manages the listener lifecycle automatically.
-  // A manual StreamSubscription is no longer provided or needed.
+  final Telephony telephony = Telephony.instance;
+  bool isListening = false;
 
-  void startListening(int userId) {
-    // This method is void and starts a listener that is active
-    // while the app is in the foreground.
-    _telephony.listenIncomingSms(
+  void startListening(int currentUserId) {
+    if (isListening) return;
+
+    telephony.listenIncomingSms(
       onNewMessage: (SmsMessage message) {
-        // In a real app, you'd show a dialog to the user to confirm.
-        // For now, we'll parse and add directly if it matches.
-        _parseAndAddExpense(message.body ?? '', userId);
+        _parseSms(message.body ?? '', currentUserId);
       },
-      listenInBackground: false,
+      onBackgroundMessage: onBackgroundMessage,
     );
+    isListening = true;
   }
 
   void stopListening() {
-    // The telephony package does not provide a public method to stop listening.
-    // The listener is automatically handled by the OS and tied to the app's lifecycle.
+    // The package doesn't have a dedicated stop method,
+    // listening stops when the app is terminated.
+    // We'll just update our internal state.
+    isListening = false;
   }
 
-  void _parseAndAddExpense(String messageBody, int userId) async {
-    // Simplified regex for demonstration
-    final debitRegex = RegExp(r"(?:INR|Rs\.?|Rs)\s?([\d,\.]+).*debit");
-    final creditRegex = RegExp(r"credited\s?with\s?(?:INR|Rs\.?|Rs)\s?([\d,\.]+)");
+  void _parseSms(String message, int userId) async {
+    // This is a simplified parser. A real-world app would need a more robust solution.
+    final RegExp debitPattern = RegExp(r'(?:debited|spent)\s*(?:by|for)\s*(?:INR|Rs\.?)\s*([\d,\.]+)');
+    final RegExp creditPattern = RegExp(r'credited\s*(?:with|by)\s*(?:INR|Rs\.?)\s*([\d,\.]+)');
 
-    RegExpMatch? match;
-    String type = '';
+    Match? debitMatch = debitPattern.firstMatch(message);
+    Match? creditMatch = creditPattern.firstMatch(message);
 
-    if (debitRegex.hasMatch(messageBody)) {
-      match = debitRegex.firstMatch(messageBody);
+    double? amount;
+    String? type;
+    String description = "Transaction from SMS";
+
+    if (debitMatch != null) {
+      amount = double.tryParse(debitMatch.group(1)!.replaceAll(',', ''));
       type = 'debit';
-    } else if (creditRegex.hasMatch(messageBody)) {
-      match = creditRegex.firstMatch(messageBody);
+    } else if (creditMatch != null) {
+      amount = double.tryParse(creditMatch.group(1)!.replaceAll(',', ''));
       type = 'credit';
     }
 
-    if (match != null && match.group(1) != null) {
-      final amountString = match.group(1)!.replaceAll(',', '');
-      final amount = double.tryParse(amountString);
-
-      if (amount != null) {
-        final newExpense = Expense(
-          id: const Uuid().v4(),
-          userId: userId,
-          amount: amount,
-          description: 'From SMS: ${messageBody.substring(0, 30)}...',
-          type: type,
-          date: DateTime.now(),
-          lastUpdated: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-        );
-        await DbService.instance.insertExpense(newExpense);
-        // Here you could trigger a notification to the user
-      }
+    if (amount != null && type != null) {
+      final newExpense = Expense(
+        id: const Uuid().v4(),
+        userId: userId,
+        amount: amount,
+        description: description,
+        type: type,
+        date: DateTime.now(),
+        lastUpdated: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      );
+      // Here you would typically show a notification or a dialog to the user to confirm
+      // For this example, we'll add it directly to the database.
+      await DbService.instance.insertExpense(newExpense);
     }
   }
+}
+
+// This function must be top-level (outside of any class)
+@pragma('vm:entry-point')
+void onBackgroundMessage(SmsMessage message) {
+  // Handle background messages here.
+  // Be aware of limitations on background processing.
+  // For this app, we might not need complex background handling.
 }
 
