@@ -1,8 +1,8 @@
+import 'package:expense_tracker/ui/lan_sync.dart';
 import 'package:flutter/material.dart';
 import 'package:expense_tracker/services/sms_service.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'dart:io' show Platform;
-import 'package:expense_tracker/ui/lan_sync.dart';
 
 class SettingsScreen extends StatefulWidget {
   final int userId;
@@ -20,17 +20,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    // In a real app, you would load this setting from a persistent storage.
+    // For now, we'll just initialize it as false.
     _checkSmsPermission();
   }
 
   Future<void> _checkSmsPermission() async {
     if (Platform.isAndroid) {
       var status = await Permission.sms.status;
-      if(mounted) {
-        setState(() {
-          _isSmsSyncEnabled = status.isGranted;
-        });
-      }
+      setState(() {
+        _isSmsSyncEnabled = status.isGranted;
+      });
     }
   }
 
@@ -39,14 +39,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (value) {
         var status = await Permission.sms.request();
         if (status.isGranted) {
-          if(mounted) setState(() => _isSmsSyncEnabled = true);
-          _smsService.startListening(widget.userId); // Pass userId here
+          setState(() => _isSmsSyncEnabled = true);
+          _smsService.startListening(widget.userId);
         } else {
           _showPermissionDeniedDialog();
         }
       } else {
-        if(mounted) setState(() => _isSmsSyncEnabled = false);
-        _smsService.stopListening(); // This method now exists
+        setState(() => _isSmsSyncEnabled = false);
+        _smsService.stopListening();
       }
     } else {
       _showIosInfoDialog();
@@ -92,42 +92,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: const Text('Settings'),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(8.0),
         children: [
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.sync_alt_outlined),
-              title: const Text('LAN Sync'),
-              subtitle: const Text('Sync expenses with other devices on your WiFi.'),
-              onTap: () {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => LanSyncScreen(userId: widget.userId)));
-              },
-            ),
-          ),
-          Card(
-            child: SwitchListTile(
-              title: const Text('SMS Auto-Sync'),
-              subtitle: const Text('Detect expenses from SMS (Android only).'),
-              value: _isSmsSyncEnabled,
-              onChanged: _toggleSmsSync,
-              secondary: const Icon(Icons.sms_outlined),
-            ),
+          ListTile(
+            leading: const Icon(Icons.sync_outlined),
+            title: const Text('LAN Sync'),
+            subtitle: const Text('Sync expenses with other devices on your WiFi.'),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => LanSyncScreen(userId: widget.userId)),
+              );
+            },
           ),
           const Divider(),
-          ListTile(
-            leading: const Icon(Icons.perm_device_info_outlined),
-            title: const Text('Device ID'),
-            subtitle: const Text('c4dc1890-3a22-4bbe-b696-940fe8278b01'),
+          SwitchListTile(
+            title: const Text('SMS Auto-Sync'),
+            subtitle: const Text('Automatically detect expenses from bank SMS (Android only).'),
+            value: _isSmsSyncEnabled,
+            onChanged: _toggleSmsSync,
+            secondary: const Icon(Icons.sms_outlined),
           ),
-          ListTile(
-            leading: const Icon(Icons.info_outline),
-            title: const Text('App Version'),
-            subtitle: const Text('1.0.0'),
+          const Divider(),
+          const ListTile(
+            leading: Icon(Icons.perm_device_info_outlined),
+            title: Text('Device ID'),
+            subtitle: Text('Unique ID for this device on the network.'),
+            // In a real app, you would display the actual device ID from the sync service
+          ),
+          const ListTile(
+            leading: Icon(Icons.info_outline),
+            title: Text('App Version'),
+            subtitle: Text('1.0.0'),
           ),
         ],
       ),
     );
   }
 }
-
 
