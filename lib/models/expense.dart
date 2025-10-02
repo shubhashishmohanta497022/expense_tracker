@@ -1,5 +1,3 @@
-import 'package:uuid/uuid.dart';
-
 class Expense {
   final String id;
   final int userId;
@@ -10,16 +8,16 @@ class Expense {
   final int lastUpdated; // Unix epoch seconds
 
   Expense({
-    String? id,
+    required this.id,
     required this.userId,
     required this.amount,
     this.description,
     required this.type,
     required this.date,
-    int? lastUpdated,
-  })  : id = id ?? const Uuid().v4(),
-        lastUpdated = lastUpdated ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    required this.lastUpdated,
+  });
 
+  // Method to convert an Expense instance to a Map for sqflite
   Map<String, dynamic> toMap() {
     return {
       'id': id,
@@ -32,15 +30,27 @@ class Expense {
     };
   }
 
+  // Factory constructor to create an Expense from a Map from sqflite
   factory Expense.fromMap(Map<String, dynamic> map) {
     return Expense(
       id: map['id'],
       userId: map['user_id'],
-      amount: map['amount'],
+      amount: (map['amount'] as num).toDouble(),
       description: map['description'],
       type: map['type'],
       date: DateTime.parse(map['date']),
       lastUpdated: map['last_updated'],
     );
   }
+
+  // Method to convert an Expense instance to a Map (JSON) for network
+  Map<String, dynamic> toJson() {
+    return toMap(); // They are the same in this case
+  }
+
+  // Factory constructor to create an Expense instance from a Map (JSON) from network
+  factory Expense.fromJson(Map<String, dynamic> json) {
+    return Expense.fromMap(json); // They are the same in this case
+  }
 }
+

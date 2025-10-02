@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:expense_tracker/services/sms_service.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'dart:io' show Platform;
-
-// Assuming a new LAN Sync screen will be created
-// import 'package:expense_tracker/ui/lan_sync.dart';
+import 'package:expense_tracker/ui/lan_sync.dart';
 
 class SettingsScreen extends StatefulWidget {
   final int userId;
@@ -102,11 +100,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: const Text('LAN Sync'),
               subtitle: const Text('Sync expenses with other devices on your WiFi.'),
               onTap: () {
-                // This is where you would navigate to the new LAN Sync screen
-                // Navigator.of(context).push(MaterialPageRoute(builder: (_) => LanSyncScreen()));
-                ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('LAN Sync screen not yet implemented.'))
-                );
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => LanSyncScreen(userId: widget.userId)));
               },
             ),
           ),
@@ -135,4 +129,5 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 }
+
 
