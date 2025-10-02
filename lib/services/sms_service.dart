@@ -71,3 +71,4 @@ void onBackgroundMessage(SmsMessage message) {
   // For this app, we might not need complex background handling.
 }
 
+
