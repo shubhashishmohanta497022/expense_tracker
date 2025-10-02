@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:expense_tracker/models/expense.dart';
-import 'package:expense_tracker/services/db_service.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:intl/intl.dart';
+import 'package:expense_tracker/services/db_service.dart';
+import 'package:expense_tracker/models/expense.dart';
 
 class ChartsScreen extends StatefulWidget {
   const ChartsScreen({super.key});
@@ -12,23 +11,17 @@ class ChartsScreen extends StatefulWidget {
 }
 
 class _ChartsScreenState extends State<ChartsScreen> {
-  late Future<List<Expense>> _expensesFuture;
-  int _selectedUserId = 0; // 0 for All Users
+  late Future<List<Expense>> _allExpensesFuture;
   int _selectedYear = DateTime.now().year;
+  int? _selectedUser; // null for "All Users"
+
+  // A list of years to show in the dropdown, e.g., from 2020 to current year
+  final List<int> _yearList = List.generate(DateTime.now().year - 2019, (index) => DateTime.now().year - index);
 
   @override
   void initState() {
     super.initState();
-    _expensesFuture = DbService.instance.getAllExpenses();
-  }
-
-  void _filterExpenses() {
-    if (_selectedUserId == 0) {
-      _expensesFuture = DbService.instance.getAllExpenses();
-    } else {
-      _expensesFuture = DbService.instance.getExpensesForUser(_selectedUserId);
-    }
-    setState(() {});
+    _allExpensesFuture = DbService.instance.getAllExpenses();
   }
 
   @override
@@ -38,37 +31,51 @@ class _ChartsScreenState extends State<ChartsScreen> {
         title: const Text('Charts & Analytics'),
       ),
       body: FutureBuilder<List<Expense>>(
-        future: _expensesFuture,
+        future: _allExpensesFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
-          } else if (snapshot.hasError) {
-            return Center(child: Text('Error: ${snapshot.error}'));
-          } else if (!snapshot.hasData || snapshot.data!.isEmpty) {
-            return const Center(child: Text('No expense data to display.'));
+          }
+          if (!snapshot.hasData || snapshot.data!.isEmpty) {
+            return const Center(child: Text('No expense data to show.'));
           }
 
           final allExpenses = snapshot.data!;
-          final filteredExpenses = allExpenses.where((exp) => exp.date.year == _selectedYear).toList();
+          final filteredExpenses = _getFilteredExpenses(allExpenses);
           final summary = _calculateSummary(filteredExpenses);
-          final monthlyData = _prepareMonthlyData(filteredExpenses);
 
-          return SingleChildScrollView(
+          return ListView(
             padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildFilterControls(),
-                const SizedBox(height: 24),
-                _buildSummaryCards(summary),
-                const SizedBox(height: 24),
-                _buildMonthlyChart(monthlyData),
-              ],
-            ),
+            children: [
+              _buildFilterControls(),
+              const SizedBox(height: 24),
+              _buildSummaryCards(summary),
+              const SizedBox(height: 24),
+              _buildMonthlyChart(filteredExpenses),
+            ],
           );
         },
       ),
     );
+  }
+
+  List<Expense> _getFilteredExpenses(List<Expense> allExpenses) {
+    return allExpenses.where((exp) {
+      final yearMatch = exp.date.year == _selectedYear;
+      final userMatch = _selectedUser == null || exp.userId == _selectedUser;
+      return yearMatch && userMatch;
+    }).toList();
+  }
+
+  Map<String, double> _calculateSummary(List<Expense> expenses) {
+    double totalCredit = expenses.where((e) => e.type == 'credit').fold(0.0, (sum, e) => sum + e.amount);
+    double totalDebit = expenses.where((e) => e.type == 'debit').fold(0.0, (sum, e) => sum + e.amount);
+    return {
+      'total': totalCredit + totalDebit,
+      'credit': totalCredit,
+      'debit': totalDebit,
+      'net': totalCredit - totalDebit,
+    };
   }
 
   Widget _buildFilterControls() {
@@ -78,95 +85,155 @@ class _ChartsScreenState extends State<ChartsScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            DropdownButton<int>(
-              value: _selectedUserId,
-              underline: const SizedBox(),
-              items: const [
-                DropdownMenuItem(value: 0, child: Text('All Users')),
-                DropdownMenuItem(value: 1, child: Text('Person 1')),
-                DropdownMenuItem(value: 2, child: Text('Person 2')),
-                DropdownMenuItem(value: 3, child: Text('Person 3')),
-              ],
-              onChanged: (value) {
-                if (value != null) {
+            Expanded(
+              child: DropdownButton<int?>(
+                isExpanded: true,
+                value: _selectedUser,
+                underline: const SizedBox(),
+                hint: const Text('All Users'),
+                items: [
+                  const DropdownMenuItem<int?>(value: null, child: Text('All Users')),
+                  ...[1, 2, 3].map((user) => DropdownMenuItem<int?>(
+                    value: user,
+                    child: Text('Person $user'),
+                  )).toList(),
+                ],
+                onChanged: (value) {
                   setState(() {
-                    _selectedUserId = value;
-                    _filterExpenses();
+                    _selectedUser = value;
                   });
-                }
-              },
+                },
+              ),
             ),
-            DropdownButton<int>(
-              value: _selectedYear,
-              underline: const SizedBox(),
-              items: List.generate(5, (index) => DateTime.now().year - index)
-                  .map((year) => DropdownMenuItem(value: year, child: Text(year.toString())))
-                  .toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() {
-                    _selectedYear = value;
-                  });
-                }
-              },
+            const SizedBox(width: 20),
+            Expanded(
+              child: DropdownButton<int>(
+                isExpanded: true,
+                value: _selectedYear,
+                underline: const SizedBox(),
+                items: _yearList.map((year) => DropdownMenuItem<int>(
+                  value: year,
+                  child: Text(year.toString()),
+                )).toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() {
+                      _selectedYear = value;
+                    });
+                  }
+                },
+              ),
             ),
           ],
         ),
       ),
     );
-  }
-
-  Map<String, double> _calculateSummary(List<Expense> expenses) {
-    double credit = 0.0;
-    double debit = 0.0;
-    for (var exp in expenses) {
-      if (exp.type == 'credit') {
-        credit += exp.amount;
-      } else {
-        debit += exp.amount;
-      }
-    }
-    return {'credit': credit, 'debit': debit, 'net': credit - debit};
-  }
-
-  List<Map<String, double>> _prepareMonthlyData(List<Expense> expenses) {
-    List<Map<String, double>> data = List.generate(12, (_) => {'credit': 0.0, 'debit': 0.0});
-    for (var exp in expenses) {
-      final monthIndex = exp.date.month - 1;
-      if (exp.type == 'credit') {
-        data[monthIndex]['credit'] = (data[monthIndex]['credit'] ?? 0) + exp.amount;
-      } else {
-        data[monthIndex]['debit'] = (data[monthIndex]['debit'] ?? 0) + exp.amount;
-      }
-    }
-    return data;
   }
 
   Widget _buildSummaryCards(Map<String, double> summary) {
-    return Row(
+    return Column(
       children: [
-        Expanded(child: _summaryCard('Total Credit', summary['credit']!, Colors.green)),
-        const SizedBox(width: 16),
-        Expanded(child: _summaryCard('Total Debit', summary['debit']!, Colors.red)),
-        const SizedBox(width: 16),
-        Expanded(child: _summaryCard('Net Balance', summary['net']!, Colors.blue)),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _summaryCard('Total Credit', '₹${summary['credit']!.toStringAsFixed(2)}', Colors.green),
+            _summaryCard('Total Debit', '₹${summary['debit']!.toStringAsFixed(2)}', Colors.red),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Card(
+          color: Colors.blue.shade50,
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('Net Balance: ', style: TextStyle(fontSize: 18, color: Colors.blue.shade800)),
+                Text('₹${summary['net']!.toStringAsFixed(2)}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.blue.shade900)),
+              ],
+            ),
+          ),
+        )
       ],
     );
   }
 
-  Widget _summaryCard(String title, double amount, Color color) {
+  Widget _summaryCard(String title, String value, Color color) {
+    return Expanded(
+      child: Card(
+        color: color.withOpacity(0.1),
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            children: [
+              Text(title, style: TextStyle(color: color, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMonthlyChart(List<Expense> expenses) {
+    final monthlyData = _prepareMonthlyData(expenses);
+
     return Card(
-      elevation: 2,
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(24.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
-            const SizedBox(height: 8),
-            Text(
-              '₹${amount.toStringAsFixed(2)}',
-              style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 16),
+            const Text('Monthly Overview', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 24),
+            SizedBox(
+              height: 250,
+              child: BarChart(
+                BarChartData(
+                  alignment: BarChartAlignment.spaceAround,
+                  maxY: monthlyData['maxAmount'],
+                  barTouchData: BarTouchData(
+                      touchTooltipData: BarTouchTooltipData(
+                        getTooltipColor: (group) => Colors.blueGrey,
+                      )
+                  ),
+                  titlesData: FlTitlesData(
+                    leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        getTitlesWidget: (value, meta) {
+                          const style = TextStyle(fontSize: 10);
+                          String text;
+                          switch (value.toInt()) {
+                            case 0: text = 'Jan'; break;
+                            case 1: text = 'Feb'; break;
+                            case 2: text = 'Mar'; break;
+                            case 3: text = 'Apr'; break;
+                            case 4: text = 'May'; break;
+                            case 5: text = 'Jun'; break;
+                            case 6: text = 'Jul'; break;
+                            case 8: text = 'Sep'; break;
+                            case 7: text = 'Aug'; break;
+                            case 9: text = 'Oct'; break;
+                            case 10: text = 'Nov'; break;
+                            case 11: text = 'Dec'; break;
+                            default: text = '';
+                          }
+                          return SideTitleWidget(axisSide: meta.axisSide, child: Text(text, style: style));
+                        },
+                        reservedSize: 28,
+                      ),
+                    ),
+                  ),
+                  borderData: FlBorderData(show: false),
+                  barGroups: monthlyData['barGroups'],
+                  gridData: const FlGridData(show: false),
+                ),
+              ),
             ),
           ],
         ),
@@ -174,79 +241,42 @@ class _ChartsScreenState extends State<ChartsScreen> {
     );
   }
 
-  Widget _buildMonthlyChart(List<Map<String, double>> monthlyData) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Monthly Overview',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 20),
-        SizedBox(
-          height: 300,
-          child: BarChart(
-            BarChartData(
-              alignment: BarChartAlignment.spaceAround,
-              maxY: _calculateMaxY(monthlyData),
-              barGroups: _createBarGroups(monthlyData),
-              titlesData: FlTitlesData(
-                bottomTitles: AxisTitles(sideTitles: _bottomTitles),
-                leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 40)),
-                topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              ),
-              borderData: FlBorderData(show: false),
-              gridData: FlGridData(show: true, drawVerticalLine: false, horizontalInterval: _calculateMaxY(monthlyData)/5),
-              barTouchData: BarTouchData(
-                  touchTooltipData: BarTouchTooltipData(
-                      getTooltipColor: (group) => Colors.blueGrey,
-                      getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                        String label = rodIndex == 0 ? 'Credit' : 'Debit';
-                        return BarTooltipItem(
-                            '$label\n₹${rod.toY.round()}',
-                            const TextStyle(color: Colors.white)
-                        );
-                      }
-                  )
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  Map<String, dynamic> _prepareMonthlyData(List<Expense> expenses) {
+    final List<BarChartGroupData> barGroups = [];
+    final monthlyCredit = List<double>.filled(12, 0.0);
+    final monthlyDebit = List<double>.filled(12, 0.0);
+    double maxAmount = 0;
 
-  double _calculateMaxY(List<Map<String, double>> data) {
-    double maxY = 0.0;
-    for (var monthData in data) {
-      if (monthData['credit']! > maxY) maxY = monthData['credit']!;
-      if (monthData['debit']! > maxY) maxY = monthData['debit']!;
+    for (var expense in expenses) {
+      int monthIndex = expense.date.month - 1;
+      if (expense.type == 'credit') {
+        monthlyCredit[monthIndex] += expense.amount;
+      } else {
+        monthlyDebit[monthIndex] += expense.amount;
+      }
     }
-    return maxY * 1.2; // Add 20% padding
-  }
 
-  List<BarChartGroupData> _createBarGroups(List<Map<String, double>> monthlyData) {
-    return List.generate(12, (i) {
-      final credit = monthlyData[i]['credit']!;
-      final debit = monthlyData[i]['debit']!;
-      return BarChartGroupData(
-        x: i,
-        barRods: [
-          BarChartRodData(toY: credit, color: Colors.green, width: 12),
-          BarChartRodData(toY: debit, color: Colors.red, width: 12),
-        ],
+    for (int i = 0; i < 12; i++) {
+      final credit = monthlyCredit[i];
+      final debit = monthlyDebit[i];
+      if (credit > maxAmount) maxAmount = credit;
+      if (debit > maxAmount) maxAmount = debit;
+
+      barGroups.add(
+        BarChartGroupData(
+          x: i,
+          barRods: [
+            BarChartRodData(toY: credit, color: Colors.green, width: 8),
+            BarChartRodData(toY: debit, color: Colors.red, width: 8),
+          ],
+        ),
       );
-    });
+    }
+
+    return {
+      'barGroups': barGroups,
+      'maxAmount': maxAmount == 0 ? 100 : maxAmount * 1.2, // Add some padding to the top
+    };
   }
-
-  SideTitles get _bottomTitles => SideTitles(
-    showTitles: true,
-    getTitlesWidget: (value, meta) {
-      final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      return Text(months[value.toInt()], style: const TextStyle(fontSize: 10));
-    },
-  );
 }
-
 
